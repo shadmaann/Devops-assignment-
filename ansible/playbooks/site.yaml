@@ -1,0 +1,19 @@
+---
+# Master Site Playbook for CloudOps Core Server Fleet
+
+# 1. Base Setup and Hardening on ALL Infrastructure
+- name: Apply Common Baseline & Security Hardening
+  hosts: cloudops
+  gather_facts: yes
+  become: yes
+  roles:
+    - common
+    - security_hardening
+
+# 2. Configure Dedicated Docker Host Nodes
+- name: Provision & Harden Docker Application Nodes
+  hosts: docker_hosts
+  gather_facts: yes
+  become: yes
+  roles:
+    - docker

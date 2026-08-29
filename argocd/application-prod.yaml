@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudops-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    environment: production
+    app.kubernetes.io/part-of: cloudops
+spec:
+  project: cloudops-project
+
+  # Git Source Repository & Production Helm Values
+  source:
+    repoURL: "https://github.com/shadmaann/Devops-assignment-.git"
+    targetRevision: main
+    path: helm/application
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-prod.yaml
+
+  # Target Production Namespace
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: cloudops
+
+  # Production Sync Policy (Automated Self-Healing + Pruning)
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - Validate=true
+      - PruneLast=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m

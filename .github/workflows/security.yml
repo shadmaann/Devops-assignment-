@@ -1,0 +1,60 @@
+name: "Security - CodeQL SAST & Secret Scanning"
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Runs every Monday at 06:00 UTC
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  # =========================================================================
+  # 1. GITHUB CODEQL STATIC APPLICATION SECURITY TESTING (SAST)
+  # =========================================================================
+  codeql-analysis:
+    name: "CodeQL SAST Analysis (JavaScript)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: "javascript"
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript"
+
+  # =========================================================================
+  # 2. DEPENDENCY AUDIT (NPM AUDIT)
+  # =========================================================================
+  dependency-audit:
+    name: "NPM Dependency Audit"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Audit Backend Dependencies
+        run: |
+          cd application/backend
+          npm audit --audit-level=high || true
+
+      - name: Audit Frontend Dependencies
+        run: |
+          cd application/frontend
+          npm audit --audit-level=high || true

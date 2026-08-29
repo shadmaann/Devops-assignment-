@@ -1,0 +1,22 @@
+# Copy this file to 'docker-compose.override.yml' for live hot-reload development
+version: '3.8'
+
+services:
+  backend:
+    build:
+      target: dependencies
+    command: ["npm", "run", "dev"]
+    volumes:
+      - ./application/backend/src:/app/src
+    environment:
+      - NODE_ENV=development
+
+  frontend:
+    build:
+      target: builder
+    command: ["npm", "start"]
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./application/frontend/src:/app/src
+      - ./application/frontend/public:/app/public

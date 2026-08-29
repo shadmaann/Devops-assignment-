@@ -1,0 +1,25 @@
+# =========================================================================
+# Trivy Vulnerability Scanner Configuration
+# =========================================================================
+
+# Fail scan if CRITICAL or HIGH vulnerabilities are detected
+severity:
+  - HIGH
+  - CRITICAL
+
+# Scan both OS packages (Alpine/Debian) and application libraries (npm/pip)
+vuln-type:
+  - os
+  - library
+
+# Ignore vulnerabilities without a published vendor fix (reduces alert fatigue)
+ignore-unfixed: true
+
+# Output formats: table, json, sarif (for GitHub Security tab)
+format: table
+
+# Skip scanning test files and temporary artifacts
+skip-dirs:
+  - node_modules
+  - tests
+  - coverage

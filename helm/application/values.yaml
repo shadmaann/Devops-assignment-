@@ -1,0 +1,124 @@
+# =========================================================================
+# CLOUDOPS CORE — DEFAULT VALUES (Base Configuration)
+# =========================================================================
+
+global:
+  environment: "development"
+  projectName: "cloudops"
+  awsRegion: "us-east-1"
+  domainName: "cloudopscore.io"
+
+namespace:
+  create: true
+  name: "cloudops"
+
+# ServiceAccount & IAM IRSA
+serviceAccount:
+  create: true
+  annotations:
+    eks.amazonaws.com/role-arn: ""
+
+# Backend Configuration
+backend:
+  replicaCount: 2
+  image:
+    repository: "123456789012.dkr.ecr.us-east-1.amazonaws.com/cloudops-backend"
+    pullPolicy: "IfNotPresent"
+    tag: "v1.0.0"
+  service:
+    type: "ClusterIP"
+    port: 5000
+    targetPort: 5000
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  pdb:
+    enabled: true
+    minAvailable: 1
+  config:
+    logLevel: "info"
+    shutdownTimeoutMs: "10000"
+    dbPort: "5432"
+    dbName: "cloudops_db"
+    dbPoolMax: "20"
+    dbSsl: "false"
+  secrets:
+    dbHost: "cloudops-postgres.cloudops.svc.cluster.local"
+    dbUser: "cloudops_user"
+    dbPassword: "cloudops_secure_pass_123"
+
+# Frontend Configuration
+frontend:
+  replicaCount: 2
+  image:
+    repository: "123456789012.dkr.ecr.us-east-1.amazonaws.com/cloudops-frontend"
+    pullPolicy: "IfNotPresent"
+    tag: "v1.0.0"
+  service:
+    type: "ClusterIP"
+    port: 80
+    targetPort: 80
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "250m"
+      memory: "256Mi"
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 75
+
+# Ingress Configuration (AWS ALB Controller)
+ingress:
+  enabled: true
+  className: "alb"
+  annotations:
+    alb.ingress.kubernetes.io/scheme: "internet-facing"
+    alb.ingress.kubernetes.io/target-type: "ip"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/healthcheck-path: "/nginx-health"
+  hosts:
+    - host: "app.cloudopscore.io"
+      paths:
+        - path: /api
+          pathType: Prefix
+          service: backend
+          port: 5000
+        - path: /health
+          pathType: Exact
+          service: backend
+          port: 5000
+        - path: /ready
+          pathType: Exact
+          service: backend
+          port: 5000
+        - path: /metrics
+          pathType: Exact
+          service: backend
+          port: 5000
+        - path: /
+          pathType: Prefix
+          service: frontend
+          port: 80
+  tls:
+    - secretName: "cloudops-tls-cert"
+      hosts:
+        - "app.cloudopscore.io"
+
+# NetworkPolicy & Microsegmentation
+networkPolicy:
+  enabled: true

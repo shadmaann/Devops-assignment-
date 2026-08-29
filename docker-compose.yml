@@ -1,0 +1,105 @@
+version: '3.8'
+
+services:
+  # =========================================================================
+  # 1. DATABASE SERVICE (PostgreSQL 15 Alpine)
+  # =========================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: cloudops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-cloudops_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-cloudops_secure_pass_123}
+      POSTGRES_DB: ${DB_NAME:-cloudops_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./application/backend/src/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-cloudops_user} -d ${DB_NAME:-cloudops_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - cloudops-network
+
+  # =========================================================================
+  # 2. BACKEND MICROSERVICE (Node.js Express + Prometheus)
+  # =========================================================================
+  backend:
+    build:
+      context: ./application/backend
+      dockerfile: Dockerfile
+    image: cloudops-backend:1.0.0
+    container_name: cloudops-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      HOST: 0.0.0.0
+      LOG_LEVEL: info
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-cloudops_db}
+      DB_USER: ${DB_USER:-cloudops_user}
+      DB_PASSWORD: ${DB_PASSWORD:-cloudops_secure_pass_123}
+      DB_POOL_MAX: 20
+      APP_VERSION: 1.0.0
+      GIT_COMMIT_SHA: local-compose-build
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - cloudops-network
+
+  # =========================================================================
+  # 3. FRONTEND SERVICE (React + Nginx Alpine)
+  # =========================================================================
+  frontend:
+    build:
+      context: ./application/frontend
+      dockerfile: Dockerfile
+    image: cloudops-frontend:1.0.0
+    container_name: cloudops-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/nginx-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - cloudops-network
+
+# =========================================================================
+# VOLUMES (Persistent Storage)
+# =========================================================================
+volumes:
+  postgres_data:
+    name: cloudops_postgres_data
+    driver: local
+
+# =========================================================================
+# NETWORKS (Isolated Bridge Network)
+# =========================================================================
+networks:
+  cloudops-network:
+    name: cloudops-network
+    driver: bridge

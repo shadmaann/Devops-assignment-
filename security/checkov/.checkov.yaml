@@ -1,0 +1,23 @@
+# =========================================================================
+# Checkov Static Analysis (IaC Security & Compliance) Configuration
+# =========================================================================
+
+directory:
+  - terraform
+  - kubernetes
+  - helm
+
+framework:
+  - terraform
+  - kubernetes
+  - helm
+
+output: cli
+
+# Enforce security baseline checks across AWS and Kubernetes
+compact: true
+quiet: false
+
+# Documented exceptions with security justifications
+skip-check:
+  - CKV_AWS_144 # Cross-region replication for S3 (Enabled in Prod DR phase)

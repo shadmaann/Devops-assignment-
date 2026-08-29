@@ -1,0 +1,97 @@
+name: "CI - Code Quality, Testing & Linting"
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "application/**"
+      - "helm/**"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "application/**"
+      - "helm/**"
+      - ".github/workflows/ci.yml"
+
+jobs:
+  # =========================================================================
+  # 1. BACKEND TEST & LINT SUITE
+  # =========================================================================
+  backend-ci:
+    name: "Backend: Lint & Unit Tests"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: application/backend
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: "npm"
+          cache-dependency-path: application/backend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Backend Unit & API Tests
+        run: npm test
+
+  # =========================================================================
+  # 2. FRONTEND TEST & BUILD VERIFICATION
+  # =========================================================================
+  frontend-ci:
+    name: "Frontend: Build & Test"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: application/frontend
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: "npm"
+          cache-dependency-path: application/frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Frontend Tests
+        run: npm test -- --watchAll=false
+
+      - name: Compile Production React Bundle
+        run: npm run build
+
+  # =========================================================================
+  # 3. HELM CHART LINT & VALIDATION
+  # =========================================================================
+  helm-lint:
+    name: "Helm: Lint & Template Validation"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Helm 3
+        uses: azure/setup-helm@v3
+        with:
+          version: v3.12.0
+
+      - name: Lint Application Helm Chart
+        run: helm lint helm/application/
+
+      - name: Dry-Run Template Rendering (Dev)
+        run: helm template cloudops-dev helm/application/ -f helm/application/values-dev.yaml
+
+      - name: Dry-Run Template Rendering (Prod)
+        run: helm template cloudops-prod helm/application/ -f helm/application/values-prod.yaml

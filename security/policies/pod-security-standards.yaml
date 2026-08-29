@@ -1,0 +1,20 @@
+# =========================================================================
+# Kubernetes Pod Security Admission (PSA) Standards Enforcement
+# Level: 'restricted' (Hardened CIS Benchmark Compliance)
+# =========================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudops
+  labels:
+    # 1. Enforce: Rejects any pod violating the restricted standard
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+
+    # 2. Audit: Logs security events for auditing & compliance
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+
+    # 3. Warn: Shows user-facing warnings on kubectl apply
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

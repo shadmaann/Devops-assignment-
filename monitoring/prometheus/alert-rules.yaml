@@ -1,0 +1,81 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cloudops-alert-rules
+  namespace: cloudops
+  labels:
+    release: prometheus-stack
+    role: alert-rules
+spec:
+  groups:
+    - name: cloudops-application-alerts
+      rules:
+        # 1. High HTTP 5xx Error Rate Alert (SRE SLO Threshold)
+        - alert: HighHTTP5xxErrorRate
+          expr: |
+            (
+              sum(rate(cloudops_http_requests_total{status_code=~"5.."}[5m]))
+              /
+              sum(rate(cloudops_http_requests_total[5m]))
+            ) * 100 > 1
+          for: 2m
+          labels:
+            severity: critical
+            tier: application
+          annotations:
+            summary: "High HTTP 5xx Error Rate on CloudOps Backend"
+            description: "HTTP 5xx error rate is currently {{ $value | printf \"%.2f\" }}% (exceeds SLO error budget limit of 1%)."
+            runbook_url: "https://github.com/shadmaann/Devops-assignment-/blob/main/docs/sre/RUNBOOKS.md#high-5xx-errors"
+
+        # 2. High API Latency Alert (P99 Latency > 500ms)
+        - alert: HighAPILatencyP99
+          expr: |
+            histogram_quantile(0.99, sum(rate(cloudops_http_request_duration_seconds_bucket[5m])) by (le)) > 0.5
+          for: 3m
+          labels:
+            severity: warning
+            tier: application
+          annotations:
+            summary: "High P99 Latency on Backend API"
+            description: "P99 latency has exceeded 500ms (current value: {{ $value | printf \"%.3f\" }}s)."
+            runbook_url: "https://github.com/shadmaann/Devops-assignment-/blob/main/docs/sre/RUNBOOKS.md#high-latency"
+
+        # 3. Pod CrashLoopBackOff Detection
+        - alert: PodCrashLooping
+          expr: |
+            rate(kube_pod_container_status_restarts_total{namespace="cloudops"}[5m]) * 60 > 2
+          for: 1m
+          labels:
+            severity: critical
+            tier: kubernetes
+          annotations:
+            summary: "Pod is CrashLooping in {{ $labels.namespace }}"
+            description: "Pod {{ $labels.pod }} is restarting frequently ({{ $value }} restarts/min)."
+
+        # 4. Container Near Memory Limit (OOM Risk)
+        - alert: ContainerMemoryHigh
+          expr: |
+            (
+              container_memory_working_set_bytes{namespace="cloudops",container!=""}
+              /
+              container_spec_memory_limit_bytes{namespace="cloudops",container!=""}
+            ) * 100 > 85
+          for: 5m
+          labels:
+            severity: warning
+            tier: infrastructure
+          annotations:
+            summary: "Container memory utilization > 85%"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} is consuming {{ $value | printf \"%.2f\" }}% of its memory limit."
+
+        # 5. Database Connection Pool Saturation
+        - alert: DatabasePoolWaitingConnections
+          expr: |
+            cloudops_db_pool_connections{state="waiting"} > 5
+          for: 2m
+          labels:
+            severity: warning
+            tier: database
+          annotations:
+            summary: "PostgreSQL Connection Pool Contention"
+            description: "There are {{ $value }} client queries waiting for an available PostgreSQL connection in the pool."

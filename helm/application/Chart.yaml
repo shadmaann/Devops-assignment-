@@ -1,0 +1,16 @@
+apiVersion: v2
+name: cloudops-application
+description: Enterprise production-grade Helm chart for CloudOps Core multi-tier platform
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+maintainers:
+  - name: Platform Engineering Team
+    email: platform-lead@cloudopscore.io
+keywords:
+  - cloudops
+  - microservice
+  - kubernetes
+  - react
+  - nodejs
+  - postgresql

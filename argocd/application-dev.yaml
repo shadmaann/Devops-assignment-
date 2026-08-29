@@ -1,0 +1,45 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudops-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    environment: dev
+    app.kubernetes.io/part-of: cloudops
+spec:
+  project: cloudops-project
+
+  # Git Source Repository & Helm Chart Path
+  source:
+    repoURL: "https://github.com/shadmaann/Devops-assignment-.git"
+    targetRevision: main
+    path: helm/application
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-dev.yaml
+
+  # Destination Cluster & Namespace
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: cloudops
+
+  # GitOps Automated Synchronization & Continuous Reconciliation Policy
+  syncPolicy:
+    automated:
+      prune: true     # Automatically deletes resources in K8s if removed from Git
+      selfHeal: true  # Automatically reverts manual 'kubectl' edits back to Git state
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

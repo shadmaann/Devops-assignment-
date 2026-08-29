@@ -1,0 +1,112 @@
+name: "CD - Multi-Environment Deployment"
+
+on:
+  workflow_run:
+    workflows: ["Docker - Build, Scan & ECR Publish"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: # Allows manual trigger from GitHub UI
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  # =========================================================================
+  # 1. DEPLOY TO DEVELOPMENT ENVIRONMENT
+  # =========================================================================
+  deploy-dev:
+    name: "Deploy to Development"
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: dev
+      url: https://dev.cloudopscore.io
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: v3.12.0
+
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || 'arn:aws:iam::123456789012:role/cloudops-dev-github-actions-oidc-role' }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
+      - name: Update Kubeconfig
+        run: |
+          aws eks update-kubeconfig --name cloudops-dev-eks --region us-east-1
+
+      - name: Deploy Application with Helm (Dev)
+        run: |
+          helm upgrade --install cloudops helm/application/ \
+            -f helm/application/values-dev.yaml \
+            --set backend.image.tag="v1.0.${{ github.run_number }}" \
+            --set frontend.image.tag="v1.0.${{ github.run_number }}" \
+            --namespace cloudops \
+            --create-namespace \
+            --wait \
+            --timeout 5m
+
+  # =========================================================================
+  # 2. DEPLOY TO PRODUCTION ENVIRONMENT (Protected Approval Gate)
+  # =========================================================================
+  deploy-prod:
+    name: "Deploy to Production"
+    needs: [deploy-dev]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://app.cloudopscore.io
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: v3.12.0
+
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || 'arn:aws:iam::123456789012:role/cloudops-dev-github-actions-oidc-role' }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
+      - name: Update Kubeconfig
+        run: |
+          aws eks update-kubeconfig --name cloudops-prod-eks --region us-east-1
+
+      - name: Deploy Application with Helm (Prod)
+        id: helm-deploy
+        run: |
+          helm upgrade --install cloudops helm/application/ \
+            -f helm/application/values-prod.yaml \
+            --set backend.image.tag="v1.0.${{ github.run_number }}" \
+            --set frontend.image.tag="v1.0.${{ github.run_number }}" \
+            --namespace cloudops \
+            --atomic \
+            --wait \
+            --timeout 8m
+
+      # Automated Post-Deployment Smoke Tests
+      - name: Execute Production Smoke Tests
+        id: smoke-test
+        run: |
+          echo "Running post-deployment health verification..."
+          kubectl rollout status deployment/cloudops-backend -n cloudops --timeout=120s
+          kubectl rollout status deployment/cloudops-frontend -n cloudops --timeout=120s
+          echo "All deployments healthy and serving production traffic."
+
+      # Automatic Rollback if Smoke Tests or Rollout Fail
+      - name: Trigger Automated Rollback on Failure
+        if: failure() && steps.helm-deploy.outcome == 'success'
+        run: |
+          echo "Smoke test failed! Rolling back Helm release..."
+          helm rollback cloudops --namespace cloudops

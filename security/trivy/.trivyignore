@@ -1,0 +1,7 @@
+# =========================================================================
+# Trivy CVE Exception / Whitelist List
+# Format: CVE-YYYY-NNNN # Justification and reviewed expiration date
+# =========================================================================
+
+# Example documented exception (if any low-risk false positive is confirmed):
+# CVE-2023-9999 # Non-exploitable in container context without native binding. Reviewed by Security Lead.

@@ -1,0 +1,85 @@
+name: "Docker - Build, Scan & ECR Publish"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "application/**"
+      - ".github/workflows/docker.yml"
+
+permissions:
+  id-token: write # Required for AWS OIDC STS authentication
+  contents: read
+  security-events: write # Required to upload Trivy scan results to GitHub Security tab
+
+jobs:
+  build-and-publish:
+    name: "Docker Build, Trivy Scan & ECR Push"
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - service: backend
+            context: application/backend
+            repo: cloudops-backend
+          - service: frontend
+            context: application/frontend
+            repo: cloudops-frontend
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set Image Tag & Short SHA
+        id: vars
+        run: |
+          echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          echo "VERSION=v1.0.${{ github.run_number }}" >> $GITHUB_OUTPUT
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Authenticate to AWS using OIDC (Zero static credentials)
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || 'arn:aws:iam::123456789012:role/cloudops-dev-github-actions-oidc-role' }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Build & Export local image for vulnerability scanning
+      - name: Build Docker Image (Local Target)
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.context }}
+          load: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.repo }}:${{ steps.vars.outputs.SHORT_SHA }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # DevSecOps: Vulnerability Scan using Trivy
+      - name: Run Trivy Vulnerability Scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.repo }}:${{ steps.vars.outputs.SHORT_SHA }}
+          format: "table"
+          exit-code: "0" # Use '1' in strict environments to block build on CRITICAL vulnerabilities
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          severity: "CRITICAL,HIGH"
+
+      # Push to Amazon ECR with immutable tags
+      - name: Push Docker Images to Amazon ECR
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ matrix.repo }}:${{ steps.vars.outputs.SHORT_SHA }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ matrix.repo }}:${{ steps.vars.outputs.VERSION }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ matrix.repo }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

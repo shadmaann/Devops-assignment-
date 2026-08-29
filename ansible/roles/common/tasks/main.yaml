@@ -1,0 +1,26 @@
+---
+# Common baseline role tasks
+- name: Update apt cache (Debian/Ubuntu)
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+
+- name: Install baseline system packages
+  package:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Configure system timezone
+  timezone:
+    name: "{{ timezone }}"
+
+- name: Apply production Linux Kernel sysctl parameters
+  sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: yes
+    sysctl_set: yes
+  loop: "{{ sysctl_config | dict2items }}"
+  notify: reload sysctl

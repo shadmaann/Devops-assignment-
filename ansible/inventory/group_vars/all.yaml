@@ -1,0 +1,26 @@
+# Global variables applicable to all managed hosts
+timezone: "UTC"
+ntp_servers:
+  - "169.254.169.123" # Amazon Time Sync Service
+  - "0.pool.ntp.org"
+
+# Common base packages required across all hosts
+common_packages:
+  - curl
+  - wget
+  - git
+  - jq
+  - htop
+  - net-tools
+  - iptables
+  - ufw
+  - fail2ban
+  - unzip
+  - ca-certificates
+
+# Production Linux Kernel sysctl parameters
+sysctl_config:
+  net.ipv4.ip_forward: 1
+  vm.max_map_count: 262144 # Required for Elasticsearch & high memory DBs
+  fs.file-max: 2097152     # High open file limits for microservices
+  net.core.somaxconn: 32768

@@ -1,0 +1,54 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cloudops-project
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: "Enterprise multi-environment project for CloudOps Core platform"
+  
+  # Source Git Repositories allowed to deploy into this project
+  sourceRepos:
+    - "https://github.com/shadmaann/Devops-assignment-.git"
+    - "https://github.com/shadmaann/Devops-assignment-"
+    - "*"
+
+  # Target Destinations (Clusters & Namespaces)
+  destinations:
+    - namespace: "cloudops"
+      server: "https://kubernetes.default.svc"
+    - namespace: "cloudops-dev"
+      server: "https://kubernetes.default.svc"
+    - namespace: "cloudops-staging"
+      server: "https://kubernetes.default.svc"
+    - namespace: "cloudops-prod"
+      server: "https://kubernetes.default.svc"
+
+  # Cluster-scoped resources whitelist
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: "networking.k8s.io"
+      kind: IngressClass
+
+  # Namespace-scoped resources whitelist
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+
+  # RBAC and Roles within Argo CD Project
+  roles:
+    - name: developer
+      description: "Read-only access for developers"
+      policies:
+        - p, proj:cloudops-project:developer, applications, get, cloudops-project/*, allow
+      groups:
+        - "developers"
+
+    - name: platform-admin
+      description: "Full sync and administrative rights"
+      policies:
+        - p, proj:cloudops-project:platform-admin, applications, *, cloudops-project/*, allow
+      groups:
+        - "platform-leads"
